@@ -278,7 +278,7 @@ function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 const yen=n=>"¥"+Math.round(n).toLocaleString("ja-JP");
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 /* 共有の保存先（Firebase Realtime Database）。石垣島とは別の場所に保存 */
-const DB="https://ishigaki-trip-1f505-default-rtdb.asia-southeast1.firebasedatabase.app/nagoya_Fe74atLx95Q5yc9vB8Ei";
+const DB="https://ishigaki-trip-1f505-default-rtdb.asia-southeast1.firebasedatabase.app/trip_q7Xk2mP9vL4dW8sZ/nagoya";
 async function api(path,method,body){const o={method:method||"GET"};if(body!==undefined){o.headers={"Content-Type":"application/json"};o.body=JSON.stringify(body)}
  const r=await fetch(DB+"/"+path+".json",o);if(!r.ok){const e=new Error("HTTP "+r.status);e.status=r.status;throw e}return r.json()}
 const watch=[];
@@ -379,7 +379,9 @@ $("#del").onclick=async()=>{const it=all()[idx],d=$("#del");if(!it)return;
 draw();render();
 (async()=>{{try{assets=await store.use("assets")}catch(e){}try{db=await store.use("db")}catch(e){}}
  if(!db){for(const c in C)C[c]=ld("nagoya-"+c,[]);people=ld("nagoya-n",2);draw()}
- else{const bad=()=>say("読み込めませんでした。電波を確認して、ページを開き直してください。");
+ else{/* この端末にだけ保存していた分を共有へ移す */
+  for(const c in C){const old=ld("nagoya-"+c,[]);if(!old.length)continue;try{for(const {id,...d} of old)await api(c+"/"+id,"PUT",d);localStorage.removeItem("nagoya-"+c)}catch(e){}}
+  const bad=()=>say("読み込めませんでした。電波を確認して、ページを開き直してください。");
   for(const c in C)db.collection(c).onSnapshot(s=>{C[c]=s.docs.map(d=>({...d.data(),id:d.id}));draw()},bad);
   db.doc("settings/cost").onSnapshot(s=>{if(s.exists){people=Math.max(1,s.data().n||2);rc()}},()=>{});
   db.collection("photos").orderBy("at","desc").onSnapshot(s=>{photos=s.docs.map(d=>({id:d.id,th:d.data().th}));render()},()=>{$("#gn").textContent="写真を読み込めませんでした。ページを開き直してください。"})}
