@@ -114,6 +114,14 @@ ul.ln li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1
 ul.ln .t{flex:1;min-width:0;overflow-wrap:anywhere}
 ul.ln small{display:block;color:var(--sub);font-size:.78rem}
 ul.ln .m{font-family:var(--serif);font-weight:700;font-variant-numeric:tabular-nums}
+.ps{display:flex;flex-wrap:wrap;gap:4px 24px;margin:12px 0 4px;color:var(--sub);font-size:.88rem}
+.ps[hidden]{display:none}.ps b{color:var(--ink);font-family:var(--serif);font-size:1.05rem}.ps span:first-child b{color:#9a5f4d}
+ul.ln .mr{text-align:right}
+.st{border:1px solid #9a5f4d;background:none;color:#9a5f4d;font:700 .78rem var(--sans);min-height:36px;min-width:76px;margin-top:4px;padding:4px 10px;cursor:pointer}
+.paid .st{border-color:var(--edge);background:var(--teal);color:var(--ink)}
+.paid .t,.paid .m{opacity:.62}
+.allp{display:block;width:100%;min-height:46px;margin:14px 0 16px;border:1px solid var(--edge);background:none;color:var(--teal-d);font:700 .92rem var(--sans);cursor:pointer}
+.allp.ask{background:var(--teal);color:var(--ink)}
 ul.ln .x{border:0;background:none;color:var(--sub);font-size:1.4rem;line-height:1;padding:6px 8px;cursor:pointer}
 .bal{font-size:.85rem;color:var(--sub);line-height:1.9}
 .bal b{color:var(--ink)}
@@ -210,6 +218,7 @@ ul.mn p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
 <section id="cost" hidden>
   <h2 class="pt">費用</h2>
   <div class="sum"><div><small>合計</small><b id="ct">¥0</b></div><div><small>1人あたり</small><b id="cp">¥0</b></div></div>
+  <div class="ps" id="cs" hidden><span>未精算 <b id="co"></b></span><span>精算済 <b id="cd"></b></span></div>
   <label class="cn">人数 <input id="cn" type="number" inputmode="numeric" min="1" value="2"> 人</label>
   <div class="f"><input id="ci" aria-label="項目" type="text" placeholder="項目（例：新幹線）"><input id="ca" aria-label="金額（円）" type="number" inputmode="numeric" placeholder="金額（円）"><input id="cw" aria-label="支払った人" type="text" placeholder="支払った人"><button id="cadd">追加</button></div>
   <ul class="ln" id="cl"></ul>
@@ -310,15 +319,29 @@ async function drop(c,id){await ready;
  if(db)await db.collection(c).doc(id).delete();else{C[c]=C[c].filter(x=>x.id!==id);sv("nagoya-"+c,C[c]);draw()}okText()}
 const byAt=(a,b)=>a.at-b.at;
 function delX(c,it,label){const x=el("button","x","×");x.setAttribute("aria-label",label+"を削除");x.onclick=()=>{x.disabled=true;drop(c,it.id).catch(()=>{x.disabled=false;fail()})};return x}
-function rc(){const n=people,L=$("#cl");L.innerHTML="";let tot=0,by={};
+let allAsk=false,settling=false;
+const setPaid=(it,v)=>put("expenses",it.id,{paid:v});
+function rc(){const n=people,L=$("#cl");L.innerHTML="";let tot=0,open=0,by={};
  if(document.activeElement!==$("#cn"))$("#cn").value=n;
- [...C.expenses].sort(byAt).forEach(it=>{const a=Number(it.yen)||0;tot+=a;if(it.who)by[it.who]=(by[it.who]||0)+a;
-  const li=el("li"),t=el("div","t",it.name);if(it.who)t.appendChild(el("small",0,it.who+"さんが支払い"));
-  li.append(t,el("div","m",yen(a)),delX("expenses",it,it.name));L.appendChild(li)});
- const per=tot/n;$("#ct").textContent=yen(tot);$("#cp").textContent=yen(Math.ceil(per));
- const B=$("#cb");B.innerHTML="";const ks=Object.keys(by);
- if(ks.length){B.appendChild(el("div",0,"支払った人ごとの精算の目安"));
-  ks.forEach(k=>{const d=by[k]-per,r=el("div");r.append(k+"さん　立替 "+yen(by[k])+"　",el("b",0,d>=0?"受け取り "+yen(d):"支払い "+yen(-d)));B.appendChild(r)})}}
+ const items=[...C.expenses].sort(byAt),rest=items.filter(x=>!x.paid);
+ items.forEach(it=>{const a=Number(it.yen)||0;tot+=a;if(!it.paid){open+=a;if(it.who)by[it.who]=(by[it.who]||0)+a}
+  const li=el("li",it.paid?"paid":""),t=el("div","t",it.name);if(it.who)t.appendChild(el("small",0,it.who+"さんが支払い"));
+  const r=el("div","mr"),b=el("button","st",it.paid?"✓ 精算済":"未精算");b.type="button";
+  b.setAttribute("aria-label",it.name+"は"+(it.paid?"精算済。押すと未精算に戻す":"未精算。押すと精算済にする"));
+  b.onclick=()=>{b.disabled=true;setPaid(it,!it.paid).catch(()=>{b.disabled=false;fail()})};
+  r.append(el("div","m",yen(a)),b);li.append(t,r,delX("expenses",it,it.name));L.appendChild(li)});
+ $("#ct").textContent=yen(tot);$("#cp").textContent=yen(Math.ceil(tot/n));
+ $("#cs").hidden=!items.length;$("#co").textContent=yen(open);$("#cd").textContent=yen(tot-open);
+ const B=$("#cb");B.innerHTML="";if(!items.length)return;
+ if(!rest.length){B.appendChild(el("b",0,"すべて精算済みです"));return}
+ const ks=Object.keys(by),per=open/n;
+ if(ks.length){B.appendChild(el("div",0,"未精算分の精算の目安"));
+  ks.forEach(k=>{const d=by[k]-per,r=el("div");r.append(k+"さん　立替 "+yen(by[k])+"　",el("b",0,d>=0?"受け取り "+yen(d):"支払い "+yen(-d)));B.appendChild(r)})}
+ const x=el("button","allp",settling?"保存中…":allAsk?"もう一度押すと"+rest.length+"件を精算済にします":"未精算をすべて精算済にする");x.type="button";x.disabled=settling;if(allAsk)x.classList.add("ask");
+ x.onclick=async()=>{if(!allAsk){allAsk=true;rc();setTimeout(()=>{if(allAsk){allAsk=false;rc()}},5000);return}
+  allAsk=false;settling=true;rc();let ng=false;for(const it of rest)try{await setPaid(it,true)}catch(e){ng=true}
+  settling=false;rc();if(ng)fail()};
+ B.appendChild(x)}
 function rt(){const L=$("#tl");L.innerHTML="";
  [...C.todos].sort(byAt).forEach(it=>{const li=el("li"),lb=el("label"),cb=document.createElement("input");cb.type="checkbox";cb.checked=!!it.done;
   cb.onchange=()=>put("todos",it.id,{done:cb.checked}).catch(()=>{cb.checked=!cb.checked;fail()});
